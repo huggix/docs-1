@@ -109,6 +109,7 @@ Separately, LibreChat can try to extract text as a backup when it attaches a fil
 | Parser limit | "report.pdf" exceeds the document parser limit, so no readable text could be extracted. |
 | Storage limit | Extracted text from "report.pdf" exceeds the storage limit, so no fallback text could be stored. |
 | Content policy | No fallback text could be stored for "report.pdf" because it could not pass content policy checks. |
+| Document reading unavailable (releases after v0.9.0) | "report.pdf" was uploaded, but documents can't be read right now, so no fallback text is available. Upload it again later if you need its text. |
 | Other extraction error | Text extraction failed for "report.pdf", so no fallback text is available. |
 
 The file stays attached for tools, but the model will not see its contents unless a tool reads it. Try a copy with selectable text or paste the relevant passage into your message.
@@ -210,6 +211,9 @@ LibreChat checks files before uploading them and explains what went wrong in a n
 | **This file type can't be attached here** | The current model or endpoint does not accept this type. Try another model, or save the file in a common format such as PDF or plain text. |
 | **This model cannot read this type of file directly, so the file was not attached.** | Shown on AWS Bedrock when you pick **Upload to provider** for a type Bedrock does not read directly. Choose **Upload as text**, or attach a PDF, Word, Excel, CSV, HTML, Markdown, or plain text file. |
 | **Duplicate file detected** or **Skipped duplicate file(s)** | The same file was already attached; the copy was skipped. |
+| **Documents can't be read right now. Try again in a few minutes. If it keeps happening, tell your administrator.** | In releases after v0.9.0, shown when document reading is unavailable and the upload needs the file's text. Wait a few minutes and upload it again, or contact your administrator if it keeps happening. |
+| **Too many documents are being read right now. Try again in a minute.** | In releases after v0.9.0, shown when the server is busy reading other documents. Wait a minute and upload the file again. |
+| **This document can't be read. It may be password-protected, damaged or too large.** | In releases after v0.9.0, shown when a document cannot be parsed. Remove any password protection, check that the file opens normally, or reduce its size and try again. |
 
 When you attach several files at once, duplicates and files over the per-file size limit are skipped and named in a notice, and the rest upload. File-count and total-size limits still apply to what remains: if the remaining batch breaks either, none of it uploads. Limits are set by your administrator and can differ between models.
 
@@ -458,6 +462,8 @@ Later, open the **Trash** tab to see each file's **Deletes** date, then select *
 **Trash** loads more files as you scroll, with a button to retry if a page fails to load; when empty, it shows **Trash is empty**. **Delete permanently** removes a file right away after confirmation and cannot be undone.
 
 A file stays restorable until the earliest of your server's retention period (30 days by default) or any earlier file deadline, then disappears from Trash. Background storage cleanup runs every 24 hours by default and retries failed removals.
+
+In releases after v0.9.0, restoring a chat upload that has an expiry date keeps it for at least one more day. After that, the file follows the latest expiry date of the chats still using it, or stays if a permanent chat still uses it.
 
 While in Trash, LibreChat blocks access through its routes and tools, though already-issued storage URLs (such as signed S3 URLs) keep their provider lifetime and external vector stores may still return content until removed.
 

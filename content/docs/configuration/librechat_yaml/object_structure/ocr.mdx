@@ -30,7 +30,7 @@ There are 6 fields under `ocr`:
   - The service key can be provided as: file path, URL, base64 encoded JSON, or raw JSON string
   - Project ID and location are automatically extracted from the service account credentials
 - Local text extraction is available via `document_parser`, which extracts text from PDF, DOCX, PPTX, XLS/XLSX, ODT, and ODS files up to 15 MB that have a text layer without any external API. Legacy `.doc`, `.ppt`, PowerPoint templates, and EPUB files are not covered and need OCR or the RAG API.
-  - Uses `pdfjs-dist`, `mammoth`, and `SheetJS` locally, no API key or base URL needed
+  - Uses `pdfjs-dist`, `mammoth`, and `SheetJS` locally, no API key or base URL needed (in releases after v0.9.0, runs in the configured [`fileConfig.extractionService`](/docs/configuration/librechat_yaml/object_structure/file_config#extractionservice) or `EXTRACTION_URL` service when enabled, or inside the LibreChat server otherwise)
   - Only the `strategy` field is required; `apiKey`, `baseURL`, and `mistralModel` are ignored
 - `custom_ocr` is accepted by the schema but has no implementation yet.
 - Environment variable parsing is supported for `apiKey`, `baseURL`, and `mistralModel` parameters.

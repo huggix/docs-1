@@ -1050,6 +1050,14 @@ These variables send browser Real User Monitoring (RUM) telemetry (page loads, n
 - `RUM_PROXY_AUTHORIZATION` adds a server-only credential to proxy requests. Point `RUM_PROXY_TARGET_URL` at the final collector URL because authenticated redirects are rejected.
 - Invalid or expired sessions return `204` so browser telemetry never triggers normal API auth errors. Proxy outcomes are counted in `rum_proxy_requests_total` (labels `endpoint` and `result`) on `/metrics`.
 
+**Advanced network capture and message redaction (in releases after v0.9.0):**
+
+When browser monitoring and `RUM_ADVANCED_NETWORK_CAPTURE=true` are both on (both are off by default) and `filters.messages.pii` uses `action: redact` with at least one active pattern and `fields` omitted or including `text`, monitoring records requests carrying chat text without request and response bodies. Address, method, timing, status, and errors are still recorded.
+
+Covered routes are chat, messages, the Agents API (including A2A), schedules and event prompts, chat copies, forks, duplicates, imports, and subagent threads, shared and project-shared chats, traces, Insights, direct and MCP App tool calls, and speech.
+
+With `action: block` or `action: audit`, or without `filters.messages.pii`, ordinary bodies are recorded as before. Bodies of sign-in, key, and search requests are always left out, as before. See [Redaction](/docs/configuration/librechat_yaml/object_structure/message_filter#redaction).
+
 **Page-load diagnostics:**
 
 On sampled page loads, LibreChat emits a `page-load-diagnostics` action at First Contentful Paint (FCP). It records time to first byte, first-byte-to-FCP time, service-worker timing, navigation type, and a normalized route instead of raw conversation IDs.
@@ -2533,6 +2541,49 @@ Configure PostgreSQL when [`protectedSearch`](/docs/configuration/librechat_yaml
 />
 
 Connect as the dedicated `librechat_search_runtime` role after applying `search.sql` and `searchOwners.sql`. Keep this variable set briefly when turning `protectedSearch` off so previously indexed terms can drain.
+
+## Document Extraction
+
+In releases after v0.9.0, LibreChat can read uploaded documents (PDF, Word, Excel, PowerPoint, and OpenDocument), render Office previews, and count PDF pages in a separate `extraction` service instead of inside the LibreChat server. OCR, speech-to-text, and the RAG API work as before.
+
+Who reads documents follows one order: [`fileConfig.extractionService`](/docs/configuration/librechat_yaml/object_structure/file_config#extractionservice) in `librechat.yaml`, else `EXTRACTION_URL`, else LibreChat itself. Once a service is selected, LibreChat does not fall back to reading documents itself.
+
+<OptionTable
+  options={[
+    [
+      'EXTRACTION_URL',
+      'string',
+      'Origin URL (http:// or https://, no path, query, or credentials) of the document extraction service. Default: unset in code (LibreChat reads documents itself); http://extraction:8000 in bundled Docker Compose; http://127.0.0.1:8000 in Helm chart 3.3.0+. Set empty (EXTRACTION_URL=) in Compose .env to read documents inside LibreChat.',
+      '# EXTRACTION_URL=http://extraction:8000',
+    ],
+    [
+      'EXTRACTION_TOKEN_FILE',
+      'string',
+      'Path to the file holding the bearer token LibreChat sends to the service. Read on every request. Default: /run/extraction/token (Helm chart 3.3.0+ uses /run/extraction/client/token).',
+      '# EXTRACTION_TOKEN_FILE=/run/extraction/token',
+    ],
+    [
+      'EXTRACTION_IMAGE',
+      'string',
+      'Container image for extraction and extraction-init in Docker Compose (for example from a private registry). Default in bundled Compose: ghcr.io/librechat-ai/code-interpreter-extraction:1.362.',
+      '# EXTRACTION_IMAGE=ghcr.io/librechat-ai/code-interpreter-extraction:1.362',
+    ],
+    [
+      'EXTRACTION_CONCURRENCY',
+      'integer',
+      'Number of documents the extraction service reads at the same time; further requests wait up to 30 seconds. Default: 2 in the service (1 per pod in Helm chart 3.3.0+).',
+      '# EXTRACTION_CONCURRENCY=2',
+    ],
+    [
+      'EXTRACTION_DEADLINE_MS',
+      'integer',
+      'Time limit in milliseconds for reading one document inside the extraction service. Default: 60000.',
+      '# EXTRACTION_DEADLINE_MS=60000',
+    ],
+  ]}
+/>
+
+`fileConfig.extractionService` in `librechat.yaml` takes precedence over `EXTRACTION_URL` and `EXTRACTION_TOKEN_FILE`, while any omitted `url` or `tokenFile` falls back to these variables. See [Docker](/docs/local/docker#document-extraction-service) and [Helm Chart](/docs/local/helm_chart#document-extraction-service) for deployment details.
 
 ## RAG API
 
@@ -4883,6 +4934,12 @@ These variables store files in Amazon S3 or an S3-compatible service and sign Am
       'AWS_SECRET_ACCESS_KEY=your_secret_access_key',
     ],
     [
+      'AWS_SESSION_TOKEN',
+      'string',
+      'Optional temporary session token for S3 storage in releases after v0.9.0. Read only when both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are set. Distinct from BEDROCK_AWS_SESSION_TOKEN. Default: unset.',
+      '# AWS_SESSION_TOKEN=your_session_token',
+    ],
+    [
       'AWS_REGION',
       'string',
       'AWS region where your S3 bucket is located. Required for S3. Default: unset.',
@@ -4935,6 +4992,7 @@ These variables store files in Amazon S3 or an S3-compatible service and sign Am
 
 - Missing `AWS_REGION` leaves S3 uninitialized, and missing `AWS_BUCKET_NAME` throws an error.
 - On Kubernetes (such as EKS), omit `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to use IRSA (IAM Roles for Service Accounts). When using static credentials, set both variables together.
+- In releases after v0.9.0, set `AWS_SESSION_TOKEN` together with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` when those are temporary keys. Without both keys, `AWS_SESSION_TOKEN` is ignored and the AWS SDK default credentials chain applies. Credentials are read at startup and are not renewed, so supply new values and restart LibreChat when a token expires. Do not confuse this with `BEDROCK_AWS_SESSION_TOKEN`.
 - Both `CLOUDFRONT_KEY_PAIR_ID` and `CLOUDFRONT_PRIVATE_KEY` are required when `cloudfront.imageSigning` is `cookies` or `cloudfront.requireSignedAccess` is `true`.
 
 ### Azure Blob Storage CDN
@@ -5161,7 +5219,7 @@ Controls inline preview extraction for code-execution artifacts and whether Offi
 
 - Files above `FILE_PREVIEW_MAX_EXTRACT_BYTES` stay download-only. Values floor to an integer; invalid values or values below `1` fall back to `2097152`.
 - Rendered HTML previews are capped separately at 512 KiB, so rich files may still skip inline preview below this size limit.
-- Set `OFFICE_PREVIEW_DISABLE_CDN=true` on air-gapped or filtered networks. When LibreOffice preview is unavailable, DOCX uses server-side Mammoth HTML and PPTX/POTX uses server-side slide lists.
+- Set `OFFICE_PREVIEW_DISABLE_CDN=true` on air-gapped or filtered networks. When LibreOffice preview is unavailable, DOCX uses Mammoth HTML and PPTX/POTX uses slide lists (in releases after v0.9.0, rendered in the document extraction service when configured, or in the LibreChat server otherwise).
 
 ### MCP (Model Context Protocol)
 

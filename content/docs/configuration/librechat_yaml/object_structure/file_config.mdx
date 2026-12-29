@@ -29,6 +29,9 @@ The main fields under `fileConfig` covered here:
 - `retainedFileCleanup`
 - `vectorOwnershipTrackingStart`
 - `vectorDeletionConcurrency`
+- `pptxMetafile`
+- `pdfPageCount`
+- `extractionService`
 - `remoteDocumentOrigins`
 - `ocr`
 - `text`
@@ -379,7 +382,7 @@ When an upload routes to `none` (stored for tools only) and no tool in the turn 
 **Default:** `false`. Set globally under `fileConfig` or per entry under `fileConfig.endpoints` (including `default`). An endpoint value overrides the global one.
 
 - **Scope:** applies only to message attachments whose route was inferred. User-chosen destinations are never re-resolved, and files on an agent's tool resources never reach a prompt.
-- **Extractors:** runs only built-in document and plain-text extractors, with no RAG or OCR calls. Existing files without extracted text are not backfilled.
+- **Extractors:** runs only document and plain-text extractors (in releases after v0.9.0, using the configured [`extractionService`](#extractionservice) when enabled), with no RAG or OCR calls. Existing files without extracted text are not backfilled.
 
 ```yaml filename="fileConfig / textFallbackWithoutTools"
 fileConfig:
@@ -429,7 +432,7 @@ fileConfig:
 
 ## pptxMetafile
 
-Bounds server-side conversion of Windows metafile pictures (`.emf`, `.wmf`) to SVG during PowerPoint previews, so logos and vector art render instead of breaking. Conversion runs in a separate worker thread and is skipped when a deck has no metafiles.
+Bounds conversion of Windows metafile pictures (`.emf`, `.wmf`) to SVG during PowerPoint previews, so logos and vector art render instead of breaking. When reading documents in the LibreChat server, conversion runs in a worker thread; in releases after v0.9.0 with [`extractionService`](#extractionservice) active, these limits are passed to that service. Conversion is skipped when a deck has no metafiles.
 
 Set `pptxMetafile` only in `librechat.yaml`; every key is optional.
 
@@ -458,12 +461,12 @@ fileConfig:
 
 ## pdfPageCount
 
-Limits the separate process that counts PDF pages before sending a PDF to Anthropic, so a malformed or highly compressed PDF cannot exhaust API server memory. Set only in `librechat.yaml`.
+Limits PDF page counting before sending a PDF to Anthropic, so a malformed or highly compressed PDF cannot exhaust API server memory. Set only in `librechat.yaml`. When reading documents in LibreChat, counting runs in a separate local process; in releases after v0.9.0 with [`extractionService`](#extractionservice) active, counting runs in that service with a timeout of `timeoutMs` plus 5,000 ms.
 
 <OptionTable
   options={[
     ['timeoutMs', 'Integer', 'Deadline for counting one PDF, 250 to 10000.', '3000'],
-    ['maxMemoryMiB', 'Integer', 'Memory limit for the counting process, 128 to 384. On Linux, exceeding resident memory stops the process; its V8 heap is capped at half.', '256'],
+    ['maxMemoryMiB', 'Integer', 'Memory limit for the local counting process, 128 to 384. On Linux, exceeding resident memory stops the process; its V8 heap is capped at half.', '256'],
   ]}
 />
 
@@ -473,6 +476,49 @@ fileConfig:
     timeoutMs: 3000
     maxMemoryMiB: 256
 ```
+
+## extractionService
+
+In releases after v0.9.0, configures the separate document extraction service that reads uploaded documents (PDF, DOCX, PPTX, XLS/XLSX, ODT, ODS), renders Office previews, and counts PDF pages instead of doing that work inside the LibreChat server.
+
+Set `extractionService` only in the deployment's own `librechat.yaml`. Admin Panel, role, group, and user overrides cannot add or change it.
+
+Who reads documents follows one order: `fileConfig.extractionService`, else `EXTRACTION_URL`, else LibreChat itself. Once a service is selected, LibreChat does not load its document libraries and does not fall back to reading documents itself.
+
+Any omitted `url` or `tokenFile` falls back to `EXTRACTION_URL` or `EXTRACTION_TOKEN_FILE`, then to the defaults below. Bundled Docker Compose and Helm chart `3.3.0` configure the service through environment variables and need no `librechat.yaml` block.
+
+<OptionTable
+  options={[
+    [
+      'url',
+      'String',
+      'Service origin URL (http:// or https://, with no credentials, path, or query).',
+      'http://extraction:8000',
+    ],
+    [
+      'tokenFile',
+      'String',
+      'Non-empty path to the file holding the bearer token. Read on every request, so rotating the file needs no restart.',
+      '/run/extraction/token',
+    ],
+    [
+      'deadlineMs',
+      'Integer',
+      'Maximum wait in milliseconds for one answer, including up to 30 seconds waiting in queue (1000 to 600000).',
+      '95000',
+    ],
+  ]}
+/>
+
+```yaml filename="fileConfig / extractionService"
+fileConfig:
+  extractionService:
+    url: http://extraction:8000
+    tokenFile: /run/extraction/token
+    deadlineMs: 95000
+```
+
+LibreChat does not wait for the service at startup. It logs once which reader is active and warns if a configured service does not answer within about 30 seconds. See [Document Extraction in `.env`](/docs/configuration/dotenv#document-extraction) for the service environment variables.
 
 ## ocr
 
@@ -606,7 +652,7 @@ When a file is added as text (Upload as Text, a long paste, or agent File Contex
 
 1. **OCR:** an `ocr` section exists in `librechat.yaml` and the file matches `fileConfig.ocr.supportedMimeTypes`. If OCR fails, the built-in document parser runs next.
 2. **RAG API text extraction:** `text.supportedMimeTypes` was narrowed from the default, the RAG API is configured, and the file matches the list.
-3. **Built-in document parser:** reads text layers only from PDF, DOCX, PPTX, XLS, XLSX, ODT, and ODS files up to 15 MB. Legacy `.doc` and `.ppt`, PowerPoint templates, and EPUB files are not covered and require OCR or RAG API text extraction.
+3. **Built-in document parser:** reads text layers from PDF, DOCX, PPTX, XLS, XLSX, ODT, and ODS files up to 15 MB. In releases after v0.9.0, this runs in [`extractionService`](#extractionservice) (or `EXTRACTION_URL`) when configured, with no fallback to LibreChat. Legacy `.doc`, `.ppt`, PowerPoint templates, and EPUB need OCR or the RAG API.
 4. **Speech-to-text:** audio files when an STT provider is configured.
 5. **Text parsing:** files matching `text.supportedMimeTypes`.
 

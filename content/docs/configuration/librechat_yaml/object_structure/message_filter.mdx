@@ -143,6 +143,14 @@ Where `redact` replaces matches and where it blocks:
 - **Answers can contain the marker.** Slack users, API callers, and other agents then read the marker, because the model never had the original.
 - **Exports, shared links, and search** use the text with the markers.
 
+**Browser monitoring (in releases after v0.9.0):**
+
+This applies only when browser monitoring (RUM) is on and `RUM_ADVANCED_NETWORK_CAPTURE=true` (both are off by default). When `filters.messages.pii` uses `action: redact` with at least one active pattern and `fields` is omitted or includes `text`, monitoring records requests carrying chat text without request and response bodies. Address, method, timing, status, and errors are still recorded.
+
+Covered routes are chat, messages, the Agents API (including A2A), schedules and event prompts, chat copies, forks, duplicates, imports, and subagent threads, shared and project-shared chats, traces, Insights, direct and MCP App tool calls, and speech.
+
+With `action: block` or `action: audit`, or without `filters.messages.pii`, ordinary bodies are recorded as before. Bodies of sign-in, key, and search requests are always left out, as before. See [Real User Monitoring (Browser)](/docs/configuration/dotenv#real-user-monitoring-browser).
+
 The server log notes at startup where `redact` replaces text and warns about each source where it can only block.
 
 **Schedules, subscriptions, and Discord behavior:**

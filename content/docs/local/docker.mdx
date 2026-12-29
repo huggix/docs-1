@@ -29,6 +29,7 @@ The default `docker-compose.yml` starts these containers alongside LibreChat:
 - **MongoDB:** stores users, conversations, and settings.
 - **Meilisearch:** indexes conversations for full-text search.
 - **RAG API and PostgreSQL/pgvector:** indexes uploaded files for file search.
+- **`extraction` and `extraction-init` (in releases after v0.9.0):** reads uploaded documents, renders Office previews, and counts PDF pages in an isolated container (up to 2 GB of memory) on an internal network with no published port. `extraction-init` creates the shared token once at first start.
 - **`admin-panel`:** listens on host port `3000` (`ADMIN_PANEL_PORT`). It refuses to start and keeps restarting until you set `ADMIN_PANEL_SESSION_SECRET` (at least 32 characters) in `.env` ([Admin Panel](/docs/features/admin_panel)). LibreChat itself still runs normally on port `3080`.
 
 Docker Desktop runs containers inside its own virtual machine, so your computer must meet Docker Desktop's requirements too:
@@ -106,6 +107,8 @@ docker compose up -d
 
 The first start takes longer while Docker downloads the images. Later starts are much faster.
 
+Run `docker compose up -d` without naming only `api` so Compose also starts supporting containers, including `extraction` in releases after v0.9.0 (`api` does not depend on `extraction`).
+
 Run `docker compose ps` to check the containers. The `LibreChat` container (`api` service) should show `Up`.
 
 Run `docker compose logs api` and look for `Server listening on all interfaces at port 3080`. Seeing `admin-panel` restarting is normal until you set `ADMIN_PANEL_SESSION_SECRET` in `.env`.
@@ -161,6 +164,18 @@ docker compose down && docker compose up -d
 See the [librechat.yaml guide](/docs/configuration/librechat_yaml) to create the file from scratch, and the [Docker override guide](/docs/configuration/docker_override) for more override options.
 
 Since v0.9.0, larger deployments can isolate agent runs and `stdio` MCP servers in a second container by pairing `docker-compose.yml` with `docker-compose.agent-host.yml`. See [Agent Host](/docs/configuration/agent_host#setup-with-docker-compose).
+
+## Document Extraction Service
+
+In releases after v0.9.0, the default `docker-compose.yml` and `deploy-compose.yml` start an `extraction` service (up to 2 GB of memory, internal network, no published port) and a one-shot `extraction-init` container that generates its token. Existing `.env` files need no change.
+
+- **Start command:** Run `docker compose up -d` (or `docker compose -f ./deploy-compose.yml up -d`) so `extraction` starts alongside `api`. Starting `api` alone skips `extraction`.
+- **Custom registry or version:** Set `EXTRACTION_IMAGE` in `.env` if your host cannot pull `ghcr.io/librechat-ai/code-interpreter-extraction:1.362`. Otherwise `docker compose up` stops before starting any container.
+- **Turn it off:** Set `EXTRACTION_URL=` (empty) in `.env` and add `profiles: ['off']` for `extraction` and `extraction-init` in `docker-compose.override.yml`. LibreChat then reads documents itself. With `deploy-compose.yml`, pass `-f docker-compose.override.yml` explicitly.
+- **`network_mode: host` on `api`:** Add `networks: !reset null` under `api` in `docker-compose.override.yml` and set `EXTRACTION_URL=` (empty) in `.env`. See [Docker Override](/docs/configuration/docker_override) for both snippets.
+- **Check logs:** Run `docker compose logs extraction extraction-init`. On a `status 401` token mismatch, remove the containers and the `extraction-token` and `extraction-verifier` volumes so the next start recreates them.
+
+See [Document Extraction in `.env`](/docs/configuration/dotenv#document-extraction) and [`fileConfig.extractionService`](/docs/configuration/librechat_yaml/object_structure/file_config#extractionservice) for all settings and defaults.
 
 ## Updating LibreChat
 

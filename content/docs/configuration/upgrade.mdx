@@ -5,6 +5,36 @@ icon: RefreshCw
 description: 'Upgrade LibreChat safely: what to check first, compatibility switches for rolling deployments, and how far you can roll back after a migration.'
 ---
 
+## Changes after v0.9.0
+
+**Document extraction service**
+
+In releases after v0.9.0, the bundled Docker Compose files (`docker-compose.yml`, `deploy-compose.yml`, and `docker-compose.agent-host.yml`) and Helm chart `3.3.0` start a separate `extraction` service to read uploaded documents, render Office previews, and count PDF pages. OCR, speech-to-text, and the RAG API work as before.
+
+- **Existing installations:** Normally need no new setting. Update your Compose file and run `docker compose pull` followed by `docker compose up -d` (or `docker compose -f ./deploy-compose.yml up -d`). Existing `.env` files work unchanged, and older or custom Compose files keep reading documents inside LibreChat until `EXTRACTION_URL` or `fileConfig.extractionService` is set.
+- **Start the whole stack:** Run `docker compose up -d` (or `docker compose -f ./deploy-compose.yml up -d`) instead of starting `api` alone, because `api` does not depend on `extraction` and would start without it.
+- **Memory:** In Compose, `extraction` uses up to 2 GB of memory (`extraction-init` uses up to 128 MB). In Helm chart `3.3.0`, every LibreChat pod (and every agent host pod when `agentHost.enabled: true`) adds an `extraction` container requesting `256Mi` memory (`50m` CPU) with a `2560Mi` limit; add `2Gi` to the limit for each extra concurrent document.
+- **Hosts that cannot pull the new image:** `docker compose up` stops before starting anything if it cannot pull `ghcr.io/librechat-ai/code-interpreter-extraction:1.362`. Mirror the image to a reachable registry and set `EXTRACTION_IMAGE` (or `extraction.image` in Helm), or turn the service off.
+- **Turning it off:** In Compose, set `EXTRACTION_URL=` (empty) in `.env` and add `profiles: ['off']` for `extraction` and `extraction-init` in `docker-compose.override.yml` (pass `-f docker-compose.override.yml` with `deploy-compose.yml`). In Helm, set `extraction.enabled: false`. LibreChat then reads documents itself.
+- **`network_mode: host` on `api`:** Compose rejects `network_mode` together with the `networks` list on `api`. Add `networks: !reset null` under `api` in `docker-compose.override.yml` and set `EXTRACTION_URL=` (empty) in `.env` because `api` cannot reach the internal `extraction` network.
+
+Once a service is selected by `fileConfig.extractionService` or `EXTRACTION_URL`, LibreChat does not fall back to reading documents itself. See [Docker](/docs/local/docker#document-extraction-service), [Docker Override](/docs/configuration/docker_override), [Helm Chart](/docs/local/helm_chart#document-extraction-service), and [`fileConfig.extractionService`](/docs/configuration/librechat_yaml/object_structure/file_config#extractionservice).
+
+**Trash and older servers**
+
+In releases after v0.9.0, scheduled Trash cleanup returns an intact trashed file to the library instead of deleting it when it detects reuse from a v0.8.9 server. Continuing, editing, regenerating, copying, or sharing a chat on a newer server, standing references alone, and **Delete permanently** still let the file be deleted.
+
+Four v0.8.9 cases cannot be detected and keep the earlier deletion behavior:
+
+- **Continue on a later answer:** resending a file from an earlier message on v0.8.9 without creating a new turn leaves the file to expire.
+- **Agent file reads:** an agent on v0.8.9 can read its attached file without recording the use, so the file expires.
+- **Files trashed before this change:** a v0.8.9 follow-up without a new attachment leaves the file to expire.
+- **Reuse during deletion:** if v0.8.9 uses the file after the last check while deletion is running, cleanup still deletes it.
+
+Stop all v0.8.9 servers before starting a newer server, including during rolling updates. Running v0.9.0 alongside a newer server can also return a trashed file to the library when a chat is continued on v0.9.0, because v0.9.0 writes unmarked turns.
+
+Restoring a dated chat upload keeps it for at least one more day; after that, the latest end date of the chats still using it applies (permanent chats keep it, and unused staged uploads keep their original upload expiry).
+
 ## Preparing for v0.9.0
 
 ### Before you upgrade
@@ -14,6 +44,7 @@ Each item below can stop sign-in, tools, traffic, or access to data on an existi
 1. **Everyone:** back up MongoDB (4.4 or later required), `librechat.yaml`, and the encryption credentials.
    - In custom Docker Compose files, set the API service's `stop_grace_period` above 60 seconds (the bundled files use `75s`) so active runs can finish.
    - Stop every v0.8.9 server before the new version takes traffic; do not run both versions at once. Stop all v0.8.9 servers before people use Trash: an old server still shows and uses trashed files, and v0.9.0 deletes them permanently after 30 days by default (`fileTrashRetentionDays`) even if someone used them again there.
+   - In releases after v0.9.0, scheduled cleanup returns intact files when it detects reuse on v0.8.9, though four cases still delete them; see [Trash and older servers](#changes-after-v090).
    - The Helm chart replaces pods one by one by default, so scale the LibreChat deployment to `0` before running `helm upgrade`.
    - Add settings new in v0.9.0 to `librechat.yaml` only when you switch, because v0.8.9 cannot start with many of them. See [changed defaults](/changelog/config_v1.3.20#changed-defaults).
    - `endpoints.openAI.addParams.useResponsesApi` accepts only `true` or `false` without quotes. Any other value stops the start.
