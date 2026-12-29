@@ -179,7 +179,7 @@ extraction:
 - **Template defaults:** These defaults are applied by the chart templates (including during `helm upgrade --reuse-values`). Set only keys you change, and omit `image.tag` to follow each chart's matching version.
 - **Memory sizing:** Plan for the extra `256Mi` memory request (`50m` CPU) and `2560Mi` limit per pod in node sizes and quotas. One document can use up to 2 GiB, so add `2Gi` to `limits.memory` for each additional document allowed by `concurrency`.
 - **Availability:** `extraction` has no readiness probe, so LibreChat stays available if document reading fails.
-- **Private registries or turning it off:** Point `extraction.image` at a reachable mirror, or set `extraction.enabled: false` so LibreChat reads documents itself.
+- **Private registries or turning it off:** Point `extraction.image` at a reachable mirror, or set `extraction.enabled: false` (and remove any `fileConfig.extractionService` block in `librechat.yaml` or `EXTRACTION_URL` in `librechat.configEnv`) so LibreChat reads documents itself.
 - **Port and custom endpoints:** `extraction.port` (`8000` on `127.0.0.1`) can be changed if another container in the pod uses it. `EXTRACTION_URL` and `EXTRACTION_TOKEN_FILE` in `librechat.configEnv` override the chart defaults. For an external service outside the pod, set `extraction.enabled: false` and configure [`fileConfig.extractionService`](/docs/configuration/librechat_yaml/object_structure/file_config#extractionservice).
 
 ## Install Helm Chart

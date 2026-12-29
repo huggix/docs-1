@@ -83,7 +83,7 @@ services:
 Exposing MongoDB or Meilisearch ports to the public can leave your data vulnerable. Avoid default ports for production or sensitive environments.
 </Callout>
 
-In releases after v0.9.0, to turn off the bundled document extraction service so LibreChat reads documents itself (also set `EXTRACTION_URL=` empty in `.env`):
+In releases after v0.9.0, to turn off the bundled document extraction service so LibreChat reads documents itself, also set `EXTRACTION_URL=` empty in `.env` and remove any `fileConfig.extractionService` block from `librechat.yaml`:
 
 ```yaml filename="docker-compose.override.yml"
 services:
@@ -93,7 +93,7 @@ services:
     profiles: ['off']
 ```
 
-In releases after v0.9.0, if you run `api` with `network_mode: host`, clear its `networks` list so Compose accepts it, and set `EXTRACTION_URL=` empty in `.env` because `api` cannot reach the internal `extraction` network:
+In releases after v0.9.0, if you run `api` with `network_mode: host`, clear its `networks` list so Compose accepts it, set `EXTRACTION_URL=` empty in `.env`, and remove any `fileConfig.extractionService` pointing to the internal container:
 
 ```yaml filename="docker-compose.override.yml"
 services:

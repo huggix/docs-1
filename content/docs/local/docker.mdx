@@ -171,8 +171,8 @@ In releases after v0.9.0, the default `docker-compose.yml` and `deploy-compose.y
 
 - **Start command:** Run `docker compose up -d` (or `docker compose -f ./deploy-compose.yml up -d`) so `extraction` starts alongside `api`. Starting `api` alone skips `extraction`.
 - **Custom registry or version:** Set `EXTRACTION_IMAGE` in `.env` if your host cannot pull `ghcr.io/librechat-ai/code-interpreter-extraction:1.362`. Otherwise `docker compose up` stops before starting any container.
-- **Turn it off:** Set `EXTRACTION_URL=` (empty) in `.env` and add `profiles: ['off']` for `extraction` and `extraction-init` in `docker-compose.override.yml`. LibreChat then reads documents itself. With `deploy-compose.yml`, pass `-f docker-compose.override.yml` explicitly.
-- **`network_mode: host` on `api`:** Add `networks: !reset null` under `api` in `docker-compose.override.yml` and set `EXTRACTION_URL=` (empty) in `.env`. See [Docker Override](/docs/configuration/docker_override) for both snippets.
+- **Turn it off:** Set `EXTRACTION_URL=` (empty) in `.env`, remove any `fileConfig.extractionService` block from `librechat.yaml`, and add `profiles: ['off']` for `extraction` and `extraction-init` in `docker-compose.override.yml`. LibreChat then reads documents itself. With `deploy-compose.yml`, pass `-f docker-compose.override.yml` explicitly.
+- **`network_mode: host` on `api`:** Add `networks: !reset null` under `api` in `docker-compose.override.yml`, set `EXTRACTION_URL=` (empty) in `.env`, and remove any `fileConfig.extractionService` pointing to the internal container. See [Docker Override](/docs/configuration/docker_override) for both snippets.
 - **Check logs:** Run `docker compose logs extraction extraction-init`. On a `status 401` token mismatch, remove the containers and the `extraction-token` and `extraction-verifier` volumes so the next start recreates them.
 
 See [Document Extraction in `.env`](/docs/configuration/dotenv#document-extraction) and [`fileConfig.extractionService`](/docs/configuration/librechat_yaml/object_structure/file_config#extractionservice) for all settings and defaults.
