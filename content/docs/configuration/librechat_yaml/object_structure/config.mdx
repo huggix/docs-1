@@ -684,9 +684,9 @@ Sets how often the background purge sweep removes expired trashed files from sto
 
 Provider objects may be removed up to one sweep interval (24 hours by default) after the file's deadline. Failed removals retry on later runs. Scheduled cleanup also leaves File Search and Code Interpreter files in Trash until [file-deletion setup](/docs/configuration/librechat_yaml/object_structure/file_config#retained-file-and-vector-cleanup) is complete.
 
-In releases after v0.9.0, scheduled cleanup returns an intact trashed file to the library when it detects reuse from an older server such as v0.8.9. Continuing, editing, regenerating, copying, or sharing a chat on a newer server, standing references alone, and **Delete permanently** still delete the file.
+In releases after v0.9.0, scheduled cleanup returns an intact trashed file to the library when it detects reuse from an older server such as v0.8.9. Continuing, editing, regenerating, copying, or sharing a chat on a newer server, and **Delete permanently**, still delete the file.
 
-Four v0.8.9 reuse cases cannot be detected. Stop all v0.8.9 servers before starting a newer one, including during rolling updates; see [Trash and older servers](/docs/configuration/upgrade#changes-after-v090).
+A file that is only attached to an agent, a project, a schedule, or a shared link, without anybody using it in a chat, is still deleted. Four v0.8.9 reuse cases cannot be detected. Stop all v0.8.9 servers before starting a newer one, including during rolling updates; see [Trash and older servers](/docs/configuration/upgrade#changes-after-v090).
 
 ## fileTrashPurgeLeaseHours
 
